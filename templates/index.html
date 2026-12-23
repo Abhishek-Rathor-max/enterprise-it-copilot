@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NovaRetail · IT Support</title>
+<link rel="stylesheet" href="/static/css/style.css">
+<script defer src="/static/js/app.js"></script>
+</head>
+<body>
+<button id="veil" aria-label="Close navigation"></button>
+<aside id="side">
+  <div class="brand"><span class="mark" aria-hidden="true"></span>NovaRetail<button class="bare" id="hide" aria-label="Collapse sidebar" data-i="PanelLeft"></button></div>
+  <button class="primary" id="fresh" data-i="SquarePen">New chat</button>
+  <button class="nav" id="library" data-i="BookOpen">Knowledge base<span id="count"></span></button>
+  <button class="nav" id="upload" data-i="Upload">Upload document</button>
+  <div class="label">Recent chats</div>
+  <div id="recent"></div>
+  <footer><button class="nav" id="help" data-i="CircleHelp">Help &amp; privacy</button>
+  <div class="identity"><b>NR</b><div>NovaRetail<small>Employee workspace</small></div></div></footer>
+</aside>
+<main>
+  <header><button class="bare" id="show" data-i="PanelLeft" aria-label="Open sidebar"></button><strong>IT Support</strong><span class="sep">/</span><span id="current">New chat</span><button id="status"><i></i><span>Connecting</span></button></header>
+  <section id="stage">
+    <div id="welcome">
+      <div class="bloom" aria-hidden="true"></div>
+      <h1>How can I help with IT?</h1>
+      <p>Ask about company policies, account access or device issues.</p>
+    </div>
+    <div id="messages" role="log" aria-label="Chat messages" aria-live="polite"></div>
+    <div id="composer">
+      <form id="chat">
+        <textarea aria-label="IT question" id="question" maxlength="2000" rows="2" placeholder="Describe your IT issue…"></textarea>
+        <div class="tools"><button type="button" id="attach" class="bare" data-i="Paperclip" title="Upload document" aria-label="Upload document"></button>
+        <button type="button" id="scope" data-i="BookOpenText">Company knowledge</button>
+        <button id="send" data-i="ArrowUp" aria-label="Send question" disabled></button></div>
+      </form>
+      <div id="notice" role="status"></div>
+    </div>
+    <div id="suggestions"></div>
+  </section>
+  <div class="foot">Use fictional data only. Verify important answers against their sources.</div>
+</main>
+<dialog id="panel" aria-labelledby="heading"><div class="dialog-head"><h2 id="heading"></h2><button id="close" aria-label="Close" class="bare" data-i="X"></button></div><div id="content"></div></dialog>
+</body>
+</html>

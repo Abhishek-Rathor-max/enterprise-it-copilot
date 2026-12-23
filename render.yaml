@@ -1,0 +1,25 @@
+services:
+  - type: web
+    name: enterprise-it-copilot
+    runtime: docker
+    plan: free
+    branch: main
+    autoDeployTrigger: checksPass
+    healthCheckPath: /api/ready
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: CLOUD_DEMO
+        value: "true"
+      - key: QDRANT_MODE
+        value: local
+      - key: QDRANT_COLLECTION
+        value: novaretail_docker_sample
+      - key: SEED_SAMPLE
+        value: "true"
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: ENABLE_WEB
+        value: "true"
+      - key: TAVILY_API_KEY
+        sync: false

@@ -1,0 +1,24 @@
+name: Copilot checks
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+      - run: python -m pip install -r requirements.txt
+      - run: python -m unittest discover -s tests
+      - run: docker build -t copilot-ci .
+      - name: Test offline demo startup
+        run: |
+          docker run --rm --network none -e CLOUD_DEMO=true -e RENDER_EXTERNAL_HOSTNAME=ci.onrender.com -e GEMINI_API_KEY=offline -e QDRANT_MODE=local -e QDRANT_COLLECTION=novaretail_docker_sample -e SEED_SAMPLE=true copilot-ci python -c 'import os, container_start; container_start.initialize(os.environ)'

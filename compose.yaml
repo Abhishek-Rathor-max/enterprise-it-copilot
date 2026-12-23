@@ -1,0 +1,26 @@
+services:
+  copilot:
+    build: .
+    ports:
+      - "127.0.0.1:8010:8000"
+    environment:
+      APP_ENV: production
+      GEMINI_API_KEY: ${GEMINI_API_KEY:?Provide GEMINI_API_KEY at runtime}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.1-flash-lite}
+      QDRANT_MODE: local
+      QDRANT_COLLECTION: novaretail_docker_sample
+      SEED_SAMPLE: "true"
+      ENABLE_WEB: "${ENABLE_WEB:-false}"
+      TAVILY_API_KEY: "${TAVILY_API_KEY:-}"
+    volumes:
+      - copilot-data:/srv/copilot/data/runtime
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    init: true
+    stop_grace_period: 45s
+volumes:
+  copilot-data:
