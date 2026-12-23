@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 700" width="900" height="700" font-family="Arial, sans-serif" text-anchor="middle">
+<defs><marker id="tip" markerWidth="7" markerHeight="7" refX="6" refY="3" orient="auto"><path d="M0 0L6 3L0 6Z" fill="#57728b"/></marker></defs>
+<rect width="900" height="700" rx="16" fill="#f4f7fb"/>
+<rect x="326" y="24" width="248" height="68" rx="10" fill="#153653" stroke="#b4c7d8"/><text x="450" y="54" fill="#ffffff" font-size="17" font-weight="bold">Route the question</text><text x="450" y="76" fill="#ffffff" font-size="15">Private or public IT?</text>
+<rect x="626" y="24" width="248" height="68" rx="10" fill="#ffffff" stroke="#b4c7d8"/><text x="750" y="54" fill="#173551" font-size="17" font-weight="bold">Direct reply</text><text x="750" y="76" fill="#173551" font-size="15">Greeting or unrelated topic</text>
+<rect x="326" y="140" width="248" height="68" rx="10" fill="#153653" stroke="#b4c7d8"/><text x="450" y="170" fill="#ffffff" font-size="17" font-weight="bold">Search company files</text><text x="450" y="192" fill="#ffffff" font-size="15">Retrieve top 3 sections</text>
+<rect x="326" y="256" width="248" height="68" rx="10" fill="#fff0ce" stroke="#b4c7d8"/><text x="450" y="286" fill="#814209" font-size="17" font-weight="bold">Grade the evidence</text><text x="450" y="308" fill="#814209" font-size="15">Relevant, sufficient, consistent?</text>
+<rect x="26" y="256" width="248" height="68" rx="10" fill="#fff0ce" stroke="#b4c7d8"/><text x="150" y="286" fill="#814209" font-size="17" font-weight="bold">Check web eligibility</text><text x="150" y="308" fill="#814209" font-size="15">Public and search unused?</text>
+<rect x="26" y="140" width="248" height="68" rx="10" fill="#d0f4ed" stroke="#b4c7d8"/><text x="150" y="170" fill="#065c55" font-size="17" font-weight="bold">Search vendor sites</text><text x="150" y="192" fill="#065c55" font-size="15">Up to 3 excerpts</text>
+<rect x="26" y="372" width="248" height="68" rx="10" fill="#fff0ce" stroke="#b4c7d8"/><text x="150" y="402" fill="#814209" font-size="17" font-weight="bold">Rewrite available?</text><text x="150" y="424" fill="#814209" font-size="15">At most one useful retry</text>
+<rect x="326" y="372" width="248" height="68" rx="10" fill="#153653" stroke="#b4c7d8"/><text x="450" y="402" fill="#ffffff" font-size="17" font-weight="bold">Generate an answer</text><text x="450" y="424" fill="#ffffff" font-size="15">Use selected passages</text>
+<rect x="326" y="488" width="248" height="68" rx="10" fill="#fff0ce" stroke="#b4c7d8"/><text x="450" y="518" fill="#814209" font-size="17" font-weight="bold">Validate the answer</text><text x="450" y="540" fill="#814209" font-size="15">Check cited source IDs</text>
+<rect x="26" y="488" width="248" height="68" rx="10" fill="#ffffff" stroke="#b4c7d8"/><text x="150" y="518" fill="#173551" font-size="17" font-weight="bold">Insufficient evidence</text><text x="150" y="540" fill="#173551" font-size="15">Refer to IT Service Desk</text>
+<rect x="326" y="604" width="248" height="68" rx="10" fill="#d0f4ed" stroke="#b4c7d8"/><text x="450" y="634" fill="#065c55" font-size="17" font-weight="bold">Return cited answer</text><text x="450" y="656" fill="#065c55" font-size="15">Validated sources</text>
+<path d="M574 58H625" fill="none" stroke="#57728b" stroke-width="2" marker-end="url(#tip)"/><text x="600" y="48" font-size="15" font-weight="bold" fill="#375776">No</text>
+<path d="M450 92V139" fill="none" stroke="#57728b" stroke-width="2" marker-end="url(#tip)"/><text x="477" y="121" font-size="15" font-weight="bold" fill="#375776">Yes</text>
+<path d="M450 208V255" fill="none" stroke="#57728b" stroke-width="2" marker-end="url(#tip)"/>
+<path d="M326 290H275" fill="none" stroke="#57728b" stroke-width="2" marker-end="url(#tip)"/><text x="300" y="280" font-size="15" font-weight="bold" fill="#375776">No</text>
+<path d="M150 256V209" fill="none" stroke="#57728b" stroke-width="2" marker-end="url(#tip)"/><text x="176" y="237" font-size="15" font-weight="bold" fill="#375776">Yes</text>
+<path d="M274 174H297V232H384V255" fill="none" stroke="#57728b" stroke-width="2" marker-end="url(#tip)"/>
+<path d="M150 324V371" fill="none" stroke="#57728b" stroke-width="2" marker-end="url(#tip)"/><text x="175" y="353" font-size="15" font-weight="bold" fill="#375776">No</text>
+<path d="M150 440V487" fill="none" stroke="#57728b" stroke-width="2" marker-end="url(#tip)"/><text x="175" y="470" font-size="15" font-weight="bold" fill="#375776">No</text>
+<path d="M26 406H11V116H360V139" fill="none" stroke="#57728b" stroke-width="2" marker-end="url(#tip)"/><text x="147" y="106" font-size="15" font-weight="bold" fill="#375776">Yes, rewrite once</text>
+<path d="M450 324V371" fill="none" stroke="#57728b" stroke-width="2" marker-end="url(#tip)"/><text x="477" y="353" font-size="15" font-weight="bold" fill="#375776">Yes</text>
+<path d="M450 440V487" fill="none" stroke="#57728b" stroke-width="2" marker-end="url(#tip)"/>
+<path d="M326 522H275" fill="none" stroke="#57728b" stroke-width="2" marker-end="url(#tip)"/><text x="301" y="512" font-size="15" font-weight="bold" fill="#375776">Fail</text>
+<path d="M450 556V603" fill="none" stroke="#57728b" stroke-width="2" marker-end="url(#tip)"/><text x="481" y="585" font-size="15" font-weight="bold" fill="#375776">Pass</text>
+</svg>

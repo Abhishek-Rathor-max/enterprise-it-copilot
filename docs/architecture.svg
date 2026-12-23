@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 464" width="900" height="464" font-family="Arial, sans-serif" text-anchor="middle">
+<defs><marker id="tip" markerWidth="7" markerHeight="7" refX="6" refY="3" orient="auto"><path d="M0 0L6 3L0 6Z" fill="#57728b"/></marker></defs>
+<rect width="900" height="464" rx="16" fill="#f4f7fb"/>
+<rect x="309" y="24" width="282" height="68" rx="10" fill="#153653" stroke="#b4c7d8"/><text x="450" y="54" fill="#ffffff" font-size="17" font-weight="bold">Browser chat</text><text x="450" y="76" fill="#ffffff" font-size="15">Questions and streamed events</text>
+<rect x="326" y="140" width="248" height="68" rx="10" fill="#153653" stroke="#b4c7d8"/><text x="450" y="170" fill="#ffffff" font-size="17" font-weight="bold">FastAPI</text><text x="450" y="192" fill="#ffffff" font-size="15">Request handling</text>
+<rect x="26" y="140" width="248" height="68" rx="10" fill="#ffffff" stroke="#b4c7d8"/><text x="150" y="170" fill="#173551" font-size="17" font-weight="bold">SQLite audit log</text><text x="150" y="192" fill="#173551" font-size="15">Timings and outcomes</text>
+<rect x="626" y="140" width="248" height="68" rx="10" fill="#ffffff" stroke="#b4c7d8"/><text x="750" y="170" fill="#173551" font-size="17" font-weight="bold">Exact answer cache</text><text x="750" y="192" fill="#173551" font-size="15">Eligible local requests</text>
+<rect x="326" y="256" width="248" height="68" rx="10" fill="#153653" stroke="#b4c7d8"/><text x="450" y="286" fill="#ffffff" font-size="17" font-weight="bold">LangGraph agent</text><text x="450" y="308" fill="#ffffff" font-size="15">Route, grade, rewrite, answer</text>
+<rect x="26" y="256" width="248" height="68" rx="10" fill="#d0f4ed" stroke="#b4c7d8"/><text x="150" y="286" fill="#065c55" font-size="17" font-weight="bold">Gemini Flash-Lite</text><text x="150" y="308" fill="#065c55" font-size="15">Language model</text>
+<rect x="626" y="256" width="248" height="68" rx="10" fill="#d0f4ed" stroke="#b4c7d8"/><text x="750" y="286" fill="#065c55" font-size="17" font-weight="bold">Tavily</text><text x="750" y="308" fill="#065c55" font-size="15">Approved vendor search</text>
+<rect x="326" y="372" width="248" height="68" rx="10" fill="#153653" stroke="#b4c7d8"/><text x="450" y="402" fill="#ffffff" font-size="17" font-weight="bold">Retrieval</text><text x="450" y="424" fill="#ffffff" font-size="15">Top 3 sections</text>
+<rect x="26" y="372" width="248" height="68" rx="10" fill="#d0f4ed" stroke="#b4c7d8"/><text x="150" y="402" fill="#065c55" font-size="17" font-weight="bold">Gemini Embedding 2</text><text x="150" y="424" fill="#065c55" font-size="15">768 dimensions</text>
+<rect x="626" y="372" width="248" height="68" rx="10" fill="#d0f4ed" stroke="#b4c7d8"/><text x="750" y="402" fill="#065c55" font-size="17" font-weight="bold">Qdrant</text><text x="750" y="424" fill="#065c55" font-size="15">Cosine similarity</text>
+<path d="M440 92V139" fill="none" stroke="#57728b" stroke-width="2" marker-end="url(#tip)"/>
+<path d="M460 140V93" fill="none" stroke="#57728b" stroke-width="2" marker-end="url(#tip)"/>
+<path d="M450 208V255" fill="none" stroke="#57728b" stroke-width="2" marker-end="url(#tip)"/><text x="524" y="237" font-size="15" font-weight="bold" fill="#375776">Miss or bypass</text>
+<path d="M450 324V371" fill="none" stroke="#57728b" stroke-width="2" marker-end="url(#tip)"/>
+<path d="M326 174H275" fill="none" stroke="#57728b" stroke-width="2" marker-end="url(#tip)"/>
+<path d="M574 174H625" fill="none" stroke="#57728b" stroke-width="2" marker-end="url(#tip)"/>
+<path d="M326 290H275" fill="none" stroke="#57728b" stroke-width="2" marker-end="url(#tip)"/>
+<path d="M574 290H625" fill="none" stroke="#57728b" stroke-width="2" marker-end="url(#tip)"/>
+<path d="M326 406H275" fill="none" stroke="#57728b" stroke-width="2" marker-end="url(#tip)"/>
+<path d="M574 406H625" fill="none" stroke="#57728b" stroke-width="2" marker-end="url(#tip)"/>
+</svg>

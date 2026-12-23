@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 348" width="900" height="348" font-family="Arial, sans-serif" text-anchor="middle">
+<defs><marker id="tip" markerWidth="7" markerHeight="7" refX="6" refY="3" orient="auto"><path d="M0 0L6 3L0 6Z" fill="#57728b"/></marker></defs>
+<rect width="900" height="348" rx="16" fill="#f4f7fb"/>
+<rect x="26" y="24" width="248" height="68" rx="10" fill="#153653" stroke="#b4c7d8"/><text x="150" y="54" fill="#ffffff" font-size="17" font-weight="bold">Source documents</text><text x="150" y="76" fill="#ffffff" font-size="15">Markdown, TXT, PDF, DOCX</text>
+<rect x="326" y="24" width="248" height="68" rx="10" fill="#ffffff" stroke="#b4c7d8"/><text x="450" y="54" fill="#173551" font-size="17" font-weight="bold">Extract sections</text><text x="450" y="76" fill="#173551" font-size="15">Keep source metadata</text>
+<rect x="626" y="24" width="248" height="68" rx="10" fill="#ffffff" stroke="#b4c7d8"/><text x="750" y="54" fill="#173551" font-size="17" font-weight="bold">Split long sections</text><text x="750" y="76" fill="#173551" font-size="15">Overlap adjacent chunks</text>
+<rect x="626" y="140" width="248" height="68" rx="10" fill="#153653" stroke="#b4c7d8"/><text x="750" y="170" fill="#ffffff" font-size="17" font-weight="bold">Gemini embeddings</text><text x="750" y="192" fill="#ffffff" font-size="15">Combine heading and text</text>
+<rect x="326" y="140" width="248" height="68" rx="10" fill="#ffffff" stroke="#b4c7d8"/><text x="450" y="170" fill="#173551" font-size="17" font-weight="bold">Validate and normalize</text><text x="450" y="192" fill="#173551" font-size="15">768 values per vector</text>
+<rect x="26" y="140" width="248" height="68" rx="10" fill="#fff0ce" stroke="#b4c7d8"/><text x="150" y="170" fill="#814209" font-size="17" font-weight="bold">Sample snapshot</text><text x="150" y="192" fill="#814209" font-size="15">Fictional data only</text>
+<rect x="326" y="256" width="248" height="68" rx="10" fill="#153653" stroke="#b4c7d8"/><text x="450" y="286" fill="#ffffff" font-size="17" font-weight="bold">Qdrant</text><text x="450" y="308" fill="#ffffff" font-size="15">Upsert and read back</text>
+<rect x="626" y="256" width="248" height="68" rx="10" fill="#d0f4ed" stroke="#b4c7d8"/><text x="750" y="286" fill="#065c55" font-size="17" font-weight="bold">Searchable passages</text><text x="750" y="308" fill="#065c55" font-size="15">Retain source IDs</text>
+<path d="M274 58H325" fill="none" stroke="#57728b" stroke-width="2" marker-end="url(#tip)"/>
+<path d="M574 58H625" fill="none" stroke="#57728b" stroke-width="2" marker-end="url(#tip)"/>
+<path d="M750 92V139" fill="none" stroke="#57728b" stroke-width="2" marker-end="url(#tip)"/>
+<path d="M626 174H575" fill="none" stroke="#57728b" stroke-width="2" marker-end="url(#tip)"/>
+<path d="M326 174H275" fill="none" stroke="#57728b" stroke-width="2" marker-end="url(#tip)"/>
+<path d="M450 208V255" fill="none" stroke="#57728b" stroke-width="2" marker-end="url(#tip)"/>
+<path d="M150 208V290H325" fill="none" stroke="#57728b" stroke-width="2" marker-end="url(#tip)"/><text x="217" y="278" font-size="15" font-weight="bold" fill="#375776">Cloud startup</text>
+<path d="M574 290H625" fill="none" stroke="#57728b" stroke-width="2" marker-end="url(#tip)"/>
+</svg>

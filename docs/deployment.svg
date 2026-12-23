@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 348" width="900" height="348" font-family="Arial, sans-serif" text-anchor="middle">
+<defs><marker id="tip" markerWidth="7" markerHeight="7" refX="6" refY="3" orient="auto"><path d="M0 0L6 3L0 6Z" fill="#57728b"/></marker></defs>
+<rect width="900" height="348" rx="16" fill="#f4f7fb"/>
+<rect x="26" y="24" width="248" height="68" rx="10" fill="#153653" stroke="#b4c7d8"/><text x="150" y="54" fill="#ffffff" font-size="17" font-weight="bold">Push to main</text><text x="150" y="76" fill="#ffffff" font-size="15">GitHub</text>
+<rect x="326" y="24" width="248" height="68" rx="10" fill="#fff0ce" stroke="#b4c7d8"/><text x="450" y="54" fill="#814209" font-size="17" font-weight="bold">GitHub Actions</text><text x="450" y="76" fill="#814209" font-size="15">Tests and image build pass?</text>
+<rect x="626" y="24" width="248" height="68" rx="10" fill="#ffffff" stroke="#b4c7d8"/><text x="750" y="54" fill="#173551" font-size="17" font-weight="bold">Inspect CI logs</text><text x="750" y="76" fill="#173551" font-size="15">Fix and push again</text>
+<rect x="26" y="140" width="248" height="68" rx="10" fill="#ffffff" stroke="#b4c7d8"/><text x="150" y="170" fill="#173551" font-size="17" font-weight="bold">Runtime secrets</text><text x="150" y="192" fill="#173551" font-size="15">Render environment</text>
+<rect x="326" y="140" width="248" height="68" rx="10" fill="#153653" stroke="#b4c7d8"/><text x="450" y="170" fill="#ffffff" font-size="17" font-weight="bold">Render deployment</text><text x="450" y="192" fill="#ffffff" font-size="15">Docker web service</text>
+<rect x="626" y="140" width="248" height="68" rx="10" fill="#ffffff" stroke="#b4c7d8"/><text x="750" y="170" fill="#173551" font-size="17" font-weight="bold">Sample snapshot</text><text x="750" y="192" fill="#173551" font-size="15">Fictional handbook</text>
+<rect x="326" y="256" width="248" height="68" rx="10" fill="#d0f4ed" stroke="#b4c7d8"/><text x="450" y="286" fill="#065c55" font-size="17" font-weight="bold">Public HTTPS demo</text><text x="450" y="308" fill="#065c55" font-size="15">Enterprise IT Copilot</text>
+<path d="M274 58H325" fill="none" stroke="#57728b" stroke-width="2" marker-end="url(#tip)"/>
+<path d="M574 58H625" fill="none" stroke="#57728b" stroke-width="2" marker-end="url(#tip)"/><text x="600" y="48" font-size="15" font-weight="bold" fill="#375776">No</text>
+<path d="M450 92V139" fill="none" stroke="#57728b" stroke-width="2" marker-end="url(#tip)"/><text x="477" y="121" font-size="15" font-weight="bold" fill="#375776">Yes</text>
+<path d="M274 174H325" fill="none" stroke="#57728b" stroke-width="2" marker-end="url(#tip)"/>
+<path d="M626 174H575" fill="none" stroke="#57728b" stroke-width="2" marker-end="url(#tip)"/>
+<path d="M450 208V255" fill="none" stroke="#57728b" stroke-width="2" marker-end="url(#tip)"/>
+</svg>

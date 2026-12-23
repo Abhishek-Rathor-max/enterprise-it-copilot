@@ -23,40 +23,13 @@ Open **Decision trace** below a reply to see the route, retrieved sections, simi
 
 FastAPI serves the browser interface and runs one compiled agent per process. LangGraph controls the order of operations. Gemini handles language decisions and embeddings, while the application enforces retry limits, source selection and citation checks.
 
-```mermaid
-flowchart TD
-    UI["Browser chat"] <-->|"Question and streamed events"| API["FastAPI"]
-    API -->|"Timing and outcome"| Audit[("SQLite audit log")]
-    API -->|"Eligible local requests"| Cache["Exact answer cache"]
-    API -->|"Cache miss or bypass"| Agent["LangGraph agent"]
-    Agent -->|"Route, grade, rewrite, answer"| LLM["Gemini Flash-Lite"]
-    Agent -->|"Embed and search"| Retrieval["Retrieval"]
-    Agent -->|"Eligible public topics"| Web["Tavily vendor search"]
-    Retrieval --> Embed["Gemini Embedding 2"]
-    Retrieval --> DB[("Qdrant")]
-```
+![FastAPI streams chat events, checks the local cache and runs a LangGraph agent with Gemini, Qdrant and Tavily.](docs/architecture.svg)
 
 ### How the agent decides
 
 The [workflow](app/rag/workflow.py) runs the same evidence check after every retrieval. Both private and public IT questions start in Qdrant. A greeting can finish immediately, and unrelated requests receive an IT scope reminder.
 
-```mermaid
-flowchart TD
-    A["Question"] --> B{"Route"}
-    B -->|"Greeting or unrelated"| C["Direct reply"]
-    B -->|"Private or public IT"| D["Retrieve top 3 internal sections"]
-    D --> E{"Evidence sufficient?"}
-    E -->|"Yes"| F["Generate from selected passages"]
-    F --> G{"Valid answer and source IDs?"}
-    G -->|"Yes"| H["Final answer with citations"]
-    G -->|"No"| I["Refer to IT Service Desk"]
-    E -->|"No"| J{"Eligible unused web search?"}
-    J -->|"Yes"| K["Fetch up to 3 vendor excerpts"]
-    K --> E
-    J -->|"No"| L{"Useful rewrite still available?"}
-    L -->|"Yes, once"| D
-    L -->|"No"| I
-```
+![IT questions go through retrieval and grading. Weak evidence can trigger vendor search or one rewrite. Only validated answers are returned with citations.](docs/agent.svg)
 
 **The retry returns to retrieval.** It does not re-index documents or change the original question. There is at most one reformulation and one vendor search per request. An empty or unchanged rewrite stops the loop. A provider error follows a separate error path so a connection failure is never presented as a missing company policy.
 
@@ -84,17 +57,7 @@ The handbook gives the failed-attempt threshold but omits the requested number o
 
 ### How documents become searchable
 
-```mermaid
-flowchart TD
-    A["Markdown, TXT, PDF or DOCX"] --> B["Extract sections and source metadata"]
-    B --> C["Split long sections into overlapping chunks"]
-    C --> D["Embed heading and text with Gemini"]
-    D --> E["Validate and normalize 768 values"]
-    E --> F["Upsert into Qdrant and read back"]
-    E -->|"Fictional sample only"| G["Versioned vector snapshot"]
-    G -->|"Cloud startup"| F
-    F --> H["Searchable passages with source IDs"]
-```
+![Document sections are chunked, embedded, normalized and indexed in Qdrant. Cloud startup restores the fictional sample snapshot.](docs/ingestion.svg)
 
 The [ingestion pipeline](app/services/ingestion.py) prefers paragraph, line, sentence and word boundaries. Each chunk contains at most **800 characters** with up to **100 characters of overlap** within a section. Metadata includes the filename, heading, chunk index, offsets, content hash and PDF page when available.
 
@@ -241,15 +204,7 @@ The [audit layer](app/services/audit.py) records outcomes, source types, timing,
 
 [GitHub Actions](.github/workflows/ci.yml) runs the tests and Docker checks. The [Render Blueprint](render.yaml) targets `main` and requests automatic deployment after checks pass.
 
-```mermaid
-flowchart LR
-    A["Push to main"] --> B{"Tests and image build pass?"}
-    B -->|"No"| C["Inspect CI logs"]
-    B -->|"Yes"| D["Render deploy"]
-    E["Runtime secrets"] --> D
-    F["Sample snapshot"] --> D
-    D --> G["HTTPS demo"]
-```
+![GitHub Actions checks the build before Render deploys the public demo using runtime secrets and the sample snapshot.](docs/deployment.svg)
 
 | Capability | Local Python | Docker preview | Public Render demo |
 | --- | --- | --- | --- |
