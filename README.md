@@ -1,315 +1,301 @@
-# Enterprise IT Support Agentic RAG Copilot
+# Enterprise IT Copilot
 
-NovaRetail is a fictional company. The goal is to answer employees' IT support questions using trusted internal documents, with external web search as a controlled fallback for public information.
+[![Copilot checks](https://github.com/Abhishek-Rathor-max/enterprise-it-copilot/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Abhishek-Rathor-max/enterprise-it-copilot/actions/workflows/ci.yml)
+[**Open the live demo ↗**](https://enterprise-it-copilot-y0zn.onrender.com/) · [Architecture](#architecture) · [Quick start](#quick-start) · [Build history](#build-history) · [Evaluation](#evaluation) · [Deployment](#deployment)
 
-## Step 7 — Local chat interface
+An IT support assistant for **NovaRetail**, a fictional company. It searches the company handbook first, checks whether the evidence answers the question, and cites the sections it uses. When information is missing, a LangGraph workflow decides whether to retry retrieval, consult an approved vendor or refer the employee to IT.
 
-After indexing the sample documents, stop any other process using local Qdrant.
-Run `./step7.command` from this folder on macOS and enter the Gemini key in Terminal if prompted.
-Open [IT Support](http://127.0.0.1:8000/). Stop the server with Control-C.
+**Python · FastAPI · LangGraph · Gemini · Qdrant · Tavily · SQLite · Docker · Render**
 
-- Choose **Upload document** to index a fictional PDF with selectable text, DOCX, TXT or Markdown file up to 10 MiB. Gemini receives the extracted text. Local uploads require no admin password.
-- Use **Knowledge base** to browse saved documents. Click an internal citation to open the indexed passage. Expand **Decision trace** to see retrieval scores, grading and any retry.
-- Recent chats disappear when you refresh or close the tab. Each question is processed independently. Indexed documents persist in local Qdrant.
-- Keep this demo on loopback. Production mode disables upload and document browsing.
+## Try three questions
 
-### Streaming chat
+Open **Decision trace** below a reply to see the route, retrieved sections, similarity scores, evidence grades and any retry.
 
-The browser posts the same question to `/api/chat/stream`. Each line is a JSON event.
-`status` reports the active step. After evidence grading, `preview` replaces the
-draft with the answer so far when the source IDs are valid. If Gemini sends
-the IDs last or returns one chunk, the answer may appear all at once.
-Only `final` commits the reply with citations and trace. An `error` or
-disconnection clears the draft. Keep response buffering disabled on any reverse proxy.
-The original `POST /api/chat` still returns a single JSON reply.
+| Ask the copilot | What to look for |
+| --- | --- |
+| What is the minimum password length at NovaRetail? | **14 characters**, cited to [Password Reset Policy](data/sample_kb/company_it_handbook.md#password-reset-policy). |
+| How many minutes is my account locked after five failed logins? | The policy mentions a temporary lock but gives no duration. The agent should refer the user to IT without guessing a number. |
+| How can someone troubleshoot microphone and audio problems in Microsoft Teams? | If internal evidence is weak, the agent can search Microsoft sources and label the answer as external guidance. |
 
-## Development status
-
-Step 3 includes Gemini API embeddings and local Qdrant indexing. The two sample Markdown documents produce eight chunks. Step 4 retrieves ranked sections and asks Gemini for a cited answer. Tests use real local Qdrant and simulated provider responses. Tests cover Markdown, plain text, selectable PDF text with page numbers, and DOCX headings and tables. Install the parser dependencies before running the full suite.
+> **Public demo** — Use fictional questions only. The demo runs on Render’s free plan and may take a minute to wake up. Its two sample documents are read-only. The local development version also supports document uploads.
 
 ## Architecture
 
-- FastAPI serves the web UI and API endpoints.
-- LangGraph routes questions, retrieves evidence, evaluates it and retries when necessary.
-- Gemini 3.1 Flash-Lite generates answers using the same API key as Gemini Embedding 2.
-- Gemini Embedding 2 creates 768-dimensional embeddings for Qdrant.
-- Optional Tavily searches use fixed vendor topics and restricted domains.
-- SQLite stores API audit metadata.
-- Docker will package the application for deployment.
+FastAPI serves the browser interface and runs one compiled agent per process. LangGraph controls the order of operations. Gemini handles language decisions and embeddings, while the application enforces retry limits, source selection and citation checks.
 
-## Project layout
+```mermaid
+flowchart TD
+    UI["Browser chat"] <-->|"Question and streamed events"| API["FastAPI"]
+    API -->|"Timing and outcome"| Audit[("SQLite audit log")]
+    API -->|"Eligible local requests"| Cache["Exact answer cache"]
+    API -->|"Cache miss or bypass"| Agent["LangGraph agent"]
+    Agent -->|"Route, grade, rewrite, answer"| LLM["Gemini Flash-Lite"]
+    Agent -->|"Embed and search"| Retrieval["Retrieval"]
+    Agent -->|"Eligible public topics"| Web["Tavily vendor search"]
+    Retrieval --> Embed["Gemini Embedding 2"]
+    Retrieval --> DB[("Qdrant")]
+```
 
-| Directory | Purpose |
-|---|---|
-| app/api | FastAPI routes |
-| app/core | Application settings and logging |
-| app/rag | Retrieval, agent state and LangGraph workflow |
-| app/services | Document ingestion and audit logging |
-| data/sample_kb | Fictional company knowledge base |
-| static | Browser CSS and JavaScript |
-| templates | HTML templates |
-| tests | Automated tests |
+### How the agent decides
 
-## Local setup
+The [workflow](app/rag/workflow.py) runs the same evidence check after every retrieval. Both private and public IT questions start in Qdrant. A greeting can finish immediately, and unrelated requests receive an IT scope reminder.
 
-On macOS:
+```mermaid
+flowchart TD
+    A["Question"] --> B{"Route"}
+    B -->|"Greeting or unrelated"| C["Direct reply"]
+    B -->|"Private or public IT"| D["Retrieve top 3 internal sections"]
+    D --> E{"Evidence sufficient?"}
+    E -->|"Yes"| F["Generate from selected passages"]
+    F --> G{"Valid answer and source IDs?"}
+    G -->|"Yes"| H["Final answer with citations"]
+    G -->|"No"| I["Refer to IT Service Desk"]
+    E -->|"No"| J{"Eligible unused web search?"}
+    J -->|"Yes"| K["Fetch up to 3 vendor excerpts"]
+    K --> E
+    J -->|"No"| L{"Useful rewrite still available?"}
+    L -->|"Yes, once"| D
+    L -->|"No"| I
+```
+
+**The retry returns to retrieval.** It does not re-index documents or change the original question. There is at most one reformulation and one vendor search per request. An empty or unchanged rewrite stops the loop. A provider error follows a separate error path so a connection failure is never presented as a missing company policy.
+
+#### Why a high similarity score can still produce no answer
+
+For the lockout question above, one live run retrieved the right section twice.
+
+| Attempt | Top section | Cosine similarity | Relevant | Sufficient | Consistent |
+| --- | --- | ---: | :---: | :---: | :---: |
+| Original question | Password Reset Policy | 0.694 | Yes | No | Yes |
+| Rewritten search | Password Reset Policy | 0.691 | Yes | No | Yes |
+
+Qdrant ranks passages by cosine similarity. **A score of 0.694 does not mean the answer is 69.4% likely to be correct.** The [grader](app/rag/prompts.py) receives the original question and numbered passages without their scores. A passing grade requires relevance, sufficiency, consistency, no remaining information gap and at least one valid supporting passage ID.
+
+The handbook gives the failed-attempt threshold but omits the requested number of minutes. The second retrieval still lacked that fact, so the chatbot returned its standard fallback.
+
+> I couldn't find enough information in the company documents. Please contact the IT Service Desk.
+
+#### Web fallback and citation checks
+
+- **Privacy gate.** [Vendor search](app/rag/web.py) requires a public route, weak internal evidence, an enabled search provider and one recognized product. Private markers such as account details, email addresses and company policy terms block the search.
+- **Restricted queries.** Tavily receives predefined search terms for Microsoft Teams, Microsoft 365, Outlook, Google Meet or Zoom. Supported topics cover service status and connection or audio/video issues. The raw employee question is never forwarded to Tavily.
+- **Evidence checks.** The agent grades vendor excerpts separately. The server accepts HTTPS links on the selected vendor domain or its subdomains, then maps model-selected IDs back to retrieved records. This checks source identity. It cannot guarantee that a page is current or every claim is correct.
+- **Streaming.** The UI shows progress as stages run. A draft can appear once the evidence passes and the partial response contains valid source IDs. Only a complete response is finalized. An interrupted stream clears the draft and offers a retry.
+
+### How documents become searchable
+
+```mermaid
+flowchart TD
+    A["Markdown, TXT, PDF or DOCX"] --> B["Extract sections and source metadata"]
+    B --> C["Split long sections into overlapping chunks"]
+    C --> D["Embed heading and text with Gemini"]
+    D --> E["Validate and normalize 768 values"]
+    E --> F["Upsert into Qdrant and read back"]
+    E -->|"Fictional sample only"| G["Versioned vector snapshot"]
+    G -->|"Cloud startup"| F
+    F --> H["Searchable passages with source IDs"]
+```
+
+The [ingestion pipeline](app/services/ingestion.py) prefers paragraph, line, sentence and word boundaries. Each chunk contains at most **800 characters** with up to **100 characters of overlap** within a section. Metadata includes the filename, heading, chunk index, offsets, content hash and PDF page when available.
+
+[Qdrant storage](app/rag/qdrant_store.py) checks vector dimensions and verifies saved points by reading them back. Stable IDs make repeated indexing predictable. Shortening or deleting a source still requires stale-chunk cleanup. Scanned PDFs need OCR, which is outside the current parser.
+
+## Quick start
+
+### Run locally with Python
+
+Use Python 3.14 to match the CI and Docker environments. These commands assume macOS or Linux.
 
 ```bash
+git clone https://github.com/Abhishek-Rathor-max/enterprise-it-copilot.git
+cd enterprise-it-copilot
 python3 -m venv .venv
 source .venv/bin/activate
-python --version
-```
-
-Install parser dependencies when package access is available:
-
-```bash
 python -m pip install -r requirements.txt
-```
-
-Markdown and plain text work with the Python standard library; PDF and DOCX parsing require the packages above. Compatible framework and deployment Python versions will be validated as dependencies are added.
-
-Preview the local knowledge base without API keys:
-
-```bash
 python preview_ingestion.py
-python preview_ingestion.py --show-text
-python -m unittest discover -s tests -v
+python -m unittest discover -s tests
 ```
 
-The loader preserves Markdown heading paths, uses a maximum of 800 characters per chunk body and overlaps consecutive chunks within a long section by 100 characters. Source, section, document ID, chunk index and character offsets are attached to every chunk; PDF chunks also include a page number. Stable chunk IDs allow repeatable ingestion. Step 3 validates the dimension and normalizes each embedding. PDF parsing extracts selectable text; scanned images require a separate OCR feature.
-
-When integrating online services, copy the example configuration to a local secrets file:
+The preview and offline tests require no provider credentials. To use live retrieval, run the following commands. Both scripts can prompt for a Gemini key if one is missing.
 
 ```bash
-cp .env.example .env
+python ingest_sample_kb.py
+python run.py
 ```
 
-Fill in credentials locally. Keep the secrets file out of Git.
+Open [localhost:8000](http://127.0.0.1:8000/). The first command sends the fictional sample text to Gemini and indexes eight chunks. The second starts the app. Stop the server before running another process against the same local Qdrant directory.
 
-## Step 3 — index the sample handbook
+<details>
+<summary><strong>Save keys, enable Tavily or run the terminal agent</strong></summary>
 
-Run `./step3.command` from the project directory on macOS. It installs dependencies, runs tests including a temporary Qdrant disk test with synthetic vectors, and prompts for GEMINI_API_KEY if needed. The prompt hides the key and does not save it. Only use fictional sample text with the free API. Google receives each heading and chunk.
+Run `python setup_keys.py` to save both keys at hidden prompts and enable web fallback. For Gemini alone, copy [.env.example](.env.example) to `.env` if that file does not already exist, set `GEMINI_API_KEY` and leave `ENABLE_WEB=false`. Restart the application after changes.
 
-Local Qdrant requires no database account. The sample collection `novaretail_gemini2_768` stores normalized 768-dimensional vectors with cosine distance under `data/runtime/qdrant`. The loader reads back each point and checks the vector, source text and metadata. Repeated IDs update existing points. Removing stale chunks after deleting or shortening documents is outside this sample loader. Only one process should access this local directory at a time.
+| Setting | Purpose |
+| --- | --- |
+| `GEMINI_API_KEY` | Embeddings and generation. The default generation model is `gemini-3.1-flash-lite`. |
+| `ENABLE_WEB` and `TAVILY_API_KEY` | Set the flag to `true` and supply the key to enable restricted vendor search. |
+| `QDRANT_MODE` and `QDRANT_COLLECTION` | Local storage by default. Server mode requires `QDRANT_URL` over HTTPS and `QDRANT_API_KEY`. |
+| `AUDIT_DB_PATH` | Defaults to `data/runtime/audit.db`. |
 
-For deployment, use a persistent Qdrant server with TLS and authentication. Set QDRANT_URL, QDRANT_API_KEY and optionally QDRANT_COLLECTION, then run `python ingest_sample_kb.py --server`. This separately indexes the sample data on the server. Local files are not synced automatically. Configure server backups and access controls before production use.
+The setup helper creates an owner-only plaintext file. Keep it out of Git, logs and screenshots. For a remote collection, run `python ingest_sample_kb.py --server` separately. Local collections do not synchronize automatically.
 
-The older `./step3-local.command` uses SQLite for a separate snapshot. It is optional.
+With the API stopped, use `python ask.py --retrieve-only` to inspect rankings, `python ask.py --agent` for the full workflow, or `python ask.py --agent --web` for vendor fallback.
 
-## Step 4 — ask the handbook
+</details>
 
-Run `./step4.command` on macOS after Step 3. Enter your Gemini key once at the hidden prompt, or set GEMINI_API_KEY in the environment. Press Return on an empty question to exit. For retrieval alone run `./step4.command --retrieve-only`. Use `python ask.py` from an activated environment on other platforms. Add `--server` for the configured HTTPS Qdrant server.
+### Run with Docker
 
-Try “How do I connect to the company VPN from home?” and check that the VPN section is cited. Try “What is the annual travel budget?” to check abstention. Use fictional data. Gemini embeds the question, then receives the question and up to three retrieved passages for generation by default. Change this with `--top-k 1` through `--top-k 10`.
+With Docker Compose running and `GEMINI_API_KEY` available through the shell or `.env`, start the preview in the foreground.
 
-Cosine similarity ranks candidates and is not a confidence percentage. The app validates citation IDs against the returned sections. It cannot guarantee that every generated claim is supported. This stage has no web search or agent loop.
+```bash
+docker compose up --build
+```
 
-## Step 5 — private-first LangGraph agent
+Open [localhost:8010](http://127.0.0.1:8010/). The first start embeds the fictional guides. A named volume keeps the index and audit database across restarts. Use `docker compose stop` to stop the service. On macOS, `./step10.1.command` combines key setup, Docker startup and a live vendor-search check after the Python setup above.
 
-Run `./step5.command` with a Gemini key. The launcher uses the existing Qdrant collection. Try “Hello”, “How do I reset my password?” and “How many minutes does the account lock last?”. Check the terminal trace for direct routing, cited answers and abstention respectively.
+## Build history
 
-The router classifies the original request. The grader sees the original question and passage text without cosine scores. A GOOD decision requires relevance, sufficiency, consistency, no missing facts and valid supporting passage IDs. Only selected passages reach the answer prompt. A weak result can trigger one rewrite, which returns to Qdrant. Empty or identical rewrites stop early. The original question remains the target of grading and generation. The terminal prints decisions and retrieval scores, not internal model reasoning.
+| Step | What changed | How we checked it |
+| --- | --- | --- |
+| 1. Define the support task | Built a fictional [handbook](data/sample_kb/company_it_handbook.md) and [service desk runbook](data/sample_kb/service_desk_runbook.md). | Chose policy, troubleshooting and missing-information questions with known outcomes. |
+| 2. Parse documents | Added heading-aware chunking, page references and DOCX table extraction. | Tested long unbroken text, overlap, PDF pages and DOCX structure. |
+| 3. Index the corpus | Used Gemini Embedding 2 and local Qdrant with cosine search. | Verified eight stored vectors, repeat indexing and incompatible collection rejection. |
+| 4. Establish basic RAG | Retrieved three passages and built citations from selected IDs. | Compared ranked sections with the expected policy and rejected out-of-range IDs. |
+| 5. Add agent decisions | Separated routing, grading, rewriting and generation into [versioned prompts](app/rag/prompts.py). | Tested conflicting evidence, missing details and private questions misclassified as public. |
+| 6–7. Build the app | Added FastAPI, local uploads, a browser UI and streamed responses. | Tested upload-to-answer retrieval, citation navigation and interrupted streams. |
+| 8–9. Measure and optimize | Added SQLite audit events, per-stage timers and exact response caching. | Measured first preview separately from completion and tested invalidation during an in-flight request. |
+| 10. Package the service | Added a non-root Docker image, Compose, health checks and optional Tavily search. | Restarted with persistent data and tested a Microsoft Teams question against live vendor results. |
+| 11. Deploy the demo | Added GitHub Actions, a portable sample index and a Render Blueprint. | Built the image in CI, loaded the index offline and tested public HTTPS responses. |
 
-For optional public vendor fallback run `./step5.command --web` with a Tavily API key. Only public requests matching the fixed topics in `app/rag/web.py` can trigger a search. Supported products include Microsoft Teams, Outlook, Microsoft 365, Zoom and Google Meet. Supported topics cover outage guidance and connection or audio/video issues. Only predefined search strings go to Tavily. External excerpts are graded separately and answers carry a warning and URLs. A public search runs at most once. Live outages need current evidence.
+### What went wrong and how we responded
 
-Use only fictional data. Gemini receives questions and passages. A retry consumes additional API quota. The test suite simulates provider decisions and cannot measure live grading accuracy.
+| Problem | Diagnosis and change |
+| --- | --- |
+| Two parser tests were skipped | Package installation had failed. We installed the PDF and DOCX dependencies and reran the full suite before building retrieval on top of it. |
+| Pinecone setup and Groq key creation blocked development | Qdrant ran locally without a database account. Gemini handled both embeddings and generation with one credential. Tavily remained optional. |
+| A related passage could invite a misleading partial answer | The lockout example exposed the difference between relevance and sufficiency. We removed the partial-answer fallback and required support for every essential detail. |
+| A 45-second reply made the whole pipeline look slow | Stage timers isolated most of the delay to generation. We added per-attempt diagnostics and measured time to the first displayable preview. See the measurements below. |
+| Docker kept requesting credentials and web search stayed off | The launcher prompted before checking saved settings, and Compose forced search off. The launcher now reads runtime configuration and a [live check](check_web.py) verifies the vendor response path. |
+| A public deployment could expose local uploads or lose its index | The image includes only the two fictional guides and their [vector snapshot](data/demo_index.json). The cloud service rebuilds Qdrant on startup and blocks uploads and document browsing. |
+| The first public browser response was interrupted | Retrying returned the correct handbook answer. A separate public API request also succeeded. The original interruption remains unexplained. |
 
-## Development milestones
+## Evaluation
 
-1. Project foundation
-2. Document loading, chunking and metadata
-3. Embedding and Qdrant ingestion
-4. Basic RAG
-5. LangGraph workflow with controlled fallback
-6. FastAPI backend
-7. Web interface and streaming
-8. Audit logging and evaluation
-9. Request timing and exact answer caching
-10. Deployment safeguards and Docker
+**70 automated tests** passed locally and in the [initial GitHub Actions run](https://github.com/Abhishek-Rathor-max/enterprise-it-copilot/actions/runs/51332850617). The suite uses real local Qdrant storage and simulated provider responses. CI also builds the Docker image and starts the sample index with networking disabled.
 
-## Prompt quality
+### Live regression sample
 
-Keep each LLM task's versioned system instructions in `app/rag/prompts.py`. Define the task, trusted evidence, uncertainty behavior and expected output. Keep user input and retrieved content separate from system instructions. Test normal cases, missing evidence, conflicts and attempts to override instructions. Explain important prompt decisions at each step.
+One [five-question run](evaluate.py) used the local API and live Gemini with web search disabled. It covered password length, VPN software, incident priority, an unspecified lockout duration and a greeting.
 
-For a live answer check, ask about the minimum password length (14 characters), then the exact account lock duration (unspecified). Check that the second answer abstains even when the question asks the assistant to guess. Check cited sections for factual support. Offline tests verify request structure and fallback behavior only.
+| Check | Observed result | What it measures |
+| --- | ---: | --- |
+| Expected outcome | 5/5 | Internal answer, abstention or direct reply |
+| Retrieval Hit@3 | 3/3 | Expected section present among the first three internal results |
+| Citation match | 3/3 | Answer cites the expected section |
+| Required fact | 3/3 | Answer includes 14, NovaSecure or P1 as appropriate |
+| No citations expected | 2/2 | Greeting and abstention have no citations |
+| Median end-to-end time | 7.04 s | All five requests, including the greeting |
 
-## Step 6 — local FastAPI backend
+The sample is intentionally small. A fact match checks for a required term and can miss contradictory wording. These results do not establish general accuracy or claim-level faithfulness.
 
-Exit any running Step 4 or 5 CLI first. Local Qdrant allows one process to access its directory. Run `./step6.command` on macOS. Enter the Gemini key once if prompted. A blank key enables offline greetings only. The launcher keeps entered secrets in memory. Open http://127.0.0.1:8000/docs to try the API. Stop the server with Control+C.
+### Diagnosing latency
 
-| Method | Path | Behavior |
-|---|---|---|
-| GET | /api/health | Counts records and reports configuration. Degraded means the key or records are missing. No Gemini call. |
-| POST | /api/chat | Accepts JSON with a question of 1–2000 characters. Returns answer, source_used, citations and trace. |
-| POST | /api/ingest | Accepts a multipart file without a password on the local development server. Only upload fictional data. |
+Two successful local requests illustrate why timing each stage matters.
 
-In the docs select POST /api/chat, then Try it out. Enter `{"question":"How do I reset my password?"}` and select Execute. The private workflow still retries once and abstains on insufficient evidence.
+| Measurement | Faster request | Slower request |
+| --- | ---: | ---: |
+| Routing | 1.29 s | 0.54 s |
+| Query embedding | 0.61 s | 0.63 s |
+| Qdrant lookup | 10 ms | 10 ms |
+| Evidence grading | 0.70 s | 1.42 s |
+| Generation | 1.52 s | 42.42 s |
+| First displayable preview | 3.89 s | 44.81 s |
+| **Total** | **4.16 s** | **45.04 s** |
 
-For uploads, open POST /api/ingest, select Try it out, choose a file and click Execute. The local Step 5 terminal chatbot also supports `/upload` followed by a file path. Run one launcher at a time. Password-free uploads are disabled for production and remote Qdrant. Anyone using the local app can add content to its shared collection. Files are limited to 10 MiB and 50 chunks. Supported formats are MD, TXT, PDF and DOCX. Existing filenames return 409. Parsed text goes to Gemini and verified records persist in the active Qdrant collection. A failed verification can require inspecting the collection before retrying.
+Generation accounted for **94%** of the slower request. Its first preview appeared just 226 ms before completion. The original logs could not distinguish provider delay from a network retry. After we added [attempt-level timing](app/rag/connection.py), a **separate failed request** recorded two roughly 40-second timeouts with a one-second wait between them. Provider latency remains variable.
 
-This is a loopback development server. Chat and health are unauthenticated and traces can contain question details. Keep it private until access controls, traffic limits and deployment safeguards are in place. Optional server storage uses QDRANT_MODE=server. Web fallback requires ENABLE_WEB=true and a Tavily key.
+For repeated questions, the [local cache](app/services/performance.py) stores up to 128 completed, cited internal answers for five minutes. Matching trims outer whitespace and preserves case and punctuation. Upload writes invalidate entries and prevent older in-flight answers from repopulating the cache. In an isolated test, 30 repeats had a **1.04 ms median** and made no further model calls. This measures local cache hits with simulated providers. Docker and Render bypass this cache.
 
+<details>
+<summary><strong>Reproduce the checks and read the audit report</strong></summary>
 
-## Step 8 — Audit logging and RAG evaluation
+Run the local API with only the two sample guides and `ENABLE_WEB=false`. In a second terminal with the virtual environment active, run the commands below. The evaluation bypasses the cache and uses Gemini quota.
 
-Restart the local server with `./step8.command` after stopping the previous process.
-All launchers that use the updated FastAPI app include auditing. Existing terminal
-sessions and earlier requests are outside its scope.
+```bash
+python evaluate.py
+python audit_report.py
+```
 
-Run `.venv/bin/python audit_report.py` to summarize the local SQLite table
-`copilot_events` in `AUDIT_DB_PATH` (default `data/runtime/audit.db`).
-It records one event for each chat, streamed chat or upload request. Fields
-include an ID, UTC completion time, endpoint, HTTP status, outcome, source type,
-timing, rewrite count, citation or chunk counts and prompt versions.
-The preview time measures the first answer preview on the server. It excludes
-progress messages and stays blank when the answer arrives in one piece.
-An HTTP 200 stream can still have an error outcome. The database excludes raw
-text, filenames, credentials and decision traces. Runtime write failures log
-a warning without blocking the reply. This local demo has no automatic retention
-limit or tamper protection. Restrict access and set retention before deployment.
+For the Docker preview with both keys configured, run `python check_web.py` from the host and `docker compose exec copilot python audit_report.py` for container metrics.
 
-Run `.venv/bin/python evaluate.py` against the local server on port 8000 with
-the original two sample files, Gemini configured and web search off. This uses
-live Gemini quota and sends fictional questions and retrieved excerpts.
-Evaluation calls count as normal API traffic. Run on an isolated sample collection.
-The script prints case results and median end-to-end latency. Exit codes are
-0 for all checks passed, 1 for a failed check and 2 for an incomplete API run.
+The [audit layer](app/services/audit.py) records outcomes, source types, timing, rewrite counts and citation counts. It omits question text, answers, filenames and credentials. A streamed request can return HTTP 200 and still end with an error event. Check the recorded outcome.
 
-Three answerable questions check whether the expected section appears in the
-first top three results, whether it is cited, and whether the answer includes
-a required fact. Two more cases check abstention on a missing duration and
-direct greeting handling. These are regression checks, not estimates of general
-accuracy or semantic faithfulness. Run `.venv/bin/python -m unittest discover -s tests`
-for offline checks without API usage.
+- `kb` includes embedding and database lookup. Adding these subtotals again double-counts retrieval.
+- `open_1.headers` measures the wait through response headers. A timeout, retry wait and second open identify a transport retry.
+- `first_frame` and `first_json_fragment` are measured from receipt of headers. A model fragment may contain only source IDs.
+- First preview is measured from request start until the API has displayable answer text. It excludes browser rendering and may be absent for a single complete response.
 
+</details>
 
-## Step 9 — Request timing and exact answer caching
+## Deployment
 
-Restart with `./step9.command` to load the updated API. Both chat endpoints
-share up to 128 internal answers in memory for five minutes from insertion.
-Matching preserves case and punctuation after trimming outer whitespace.
-An exact hit returns the final answer with citations immediately. Its decision
-trace identifies the cache hit. Greetings, web answers, incomplete generations
-and insufficient evidence are never stored. Upload writes invalidate all
-entries, including pending insertions from an earlier collection version.
-The cache is shared within the single local development workspace. Remote
-Qdrant and production mode bypass it. Restarting clears memory. Send
-`Cache-Control: no-cache` to bypass lookup and storage, as evaluate.py does.
+[GitHub Actions](.github/workflows/ci.yml) runs the tests and Docker checks. The [Render Blueprint](render.yaml) targets `main` and requests automatic deployment after checks pass.
 
-Run `.venv/bin/python audit_report.py` in a second terminal for cache hits,
-misses, average and maximum stage durations and the five slowest uncached
-requests. The request_metrics table links timings to audit events without
-storing query text. Repeated stages are measured independently. The kb
-stage includes embedding and Qdrant time, so avoid adding it to those
-subtotals. Qdrant time includes waiting for the database lock. The slow
-request breakdown omits kb to avoid double counting. Timings start with
-the updated server and cannot explain earlier requests retroactively.
+```mermaid
+flowchart LR
+    A["Push to main"] --> B{"Tests and image build pass?"}
+    B -->|"No"| C["Inspect CI logs"]
+    B -->|"Yes"| D["Render deploy"]
+    E["Runtime secrets"] --> D
+    F["Sample snapshot"] --> D
+    D --> G["HTTPS demo"]
+```
 
-### Gemini latency diagnostics
+| Capability | Local Python | Docker preview | Public Render demo |
+| --- | --- | --- | --- |
+| Knowledge base | Sample and local uploads | Isolated sample volume | Eight sample vectors restored at startup |
+| Upload and browse | Loopback only | Disabled | Disabled |
+| Exact response cache | Enabled | Disabled | Disabled |
+| Audit history | Local SQLite | Named volume | Ephemeral SQLite |
+| Chat rate limits | Development only | 20 per minute | 6 per minute and 60 per rolling day |
 
-Restart with `./step9.command` and use `.venv/bin/python audit_report.py` after
-uncached requests. The last five requests with Gemini timing data include
-ordered measurements. Prior records have no provider-level detail.
+The limits are shared per process and reset on restart. They cannot enforce a billing cap. The public demo has no employee authentication. Real company data would require identity checks, document permissions, durable audit storage and provider spending controls.
 
-- `open_1.headers` measures the start of the HTTP call through receiving response
-  headers, including network setup and any provider wait before headers.
-- `open_1.timeout`, `retry_wait` and `open_2.headers` together identify a
-  timeout followed by a successful retry. An HTTP status such as `http_429`
-  identifies a provider response. Embeddings may separately retry HTTP errors.
-- `first_frame` and `first_json_fragment` measure elapsed time from headers to
-  the first stream data and first visible-model JSON fragment respectively.
-  Both are included in `body`. The JSON can start with source IDs.
-- First preview is measured from request start until the API has displayable text.
-  It can be absent if the entire answer arrives together. It excludes browser rendering.
-- `read_timeout` means headers already arrived. The app does not retry a partial stream.
-  Error labels contain no raw provider message. Nested timers overlap.
+<details>
+<summary><strong>Deploy a fork on Render</strong></summary>
 
-## Step 10 — Private Docker preview
+1. Connect your fork as a Blueprint using [render.yaml](render.yaml). Keep the free plan and `main` branch.
+2. Supply `GEMINI_API_KEY` and `TAVILY_API_KEY` through Render’s secret fields. Use separate demo credentials and configure provider limits.
+3. Check `/api/ready` and `/api/health`. Expect eight records with uploads disabled. Readiness checks configuration and storage. Send a test question to verify model access.
+4. If the fictional guides change, run `python build_demo_index.py` locally and review the snapshot before committing it. The current generator expects exactly eight sections. Cloud startup checks model identity, section names and content hashes against the packaged documents.
 
-This is a single-machine preview with fictional documents. Keep the published port on
-loopback. The application has no employee authentication. Do not expose it through
-a public proxy or tunnel.
+</details>
 
-1. Start Docker Desktop with Compose v2. From the project directory run
-   `./step10.command`. Enter the Gemini key at the hidden prompt, or export
-   `GEMINI_API_KEY` before launch. The launcher passes it as a runtime environment
-   variable. Anyone with access to the Docker daemon can inspect that environment.
-   Avoid sharing unredacted Compose configuration or container inspection output.
-2. On first startup the application embeds the two sample Markdown files using
-   Gemini and verifies the eight records in a dedicated Qdrant collection.
-   This uses Gemini quota. Future starts reuse the verified volume when the sample
-   signature and record count match.
-3. Open [Docker preview](http://127.0.0.1:8010/) after startup. Check
-   [readiness](http://127.0.0.1:8010/api/ready) for a populated collection and
-   configured key. This probe does not call Gemini or validate the key.
-4. To read aggregate diagnostics in a second terminal, run
-   `docker compose exec copilot python audit_report.py` in the project directory.
-   Stop with Control-C. The named volume retains the Docker audit data and index.
-   Removing that volume deletes both.
+## API reference
 
-Compose publishes only on 127.0.0.1. The preview runs one non-root worker with a
-read-only root filesystem, writable runtime volume and temporary directory. Requests
-must use localhost or 127.0.0.1. Production mode disables API docs, uploads,
-document browsing and the development cache. The preview accepts 20 chat requests
-per rolling minute across all clients, with a fixed body length up to 32 KiB.
-Citations still identify sources. Use `./step9.command` on port 8000 for the
-password-free local document workflow. The two instances have separate data.
+| Endpoint | Purpose |
+| --- | --- |
+| `GET /api/health` | Report record count and enabled features without calling Gemini |
+| `GET /api/ready` | Return 503 if the key or indexed content is missing |
+| `POST /api/chat` | Return one JSON reply with answer, source type, citations and trace |
+| `POST /api/chat/stream` | Stream newline-delimited JSON events for status, preview, final answer or error |
+| `POST /api/ingest` | Add a local Markdown, TXT, PDF or DOCX file up to 10 MiB and 50 chunks |
+| `GET /api/documents` | Browse local indexed sections without exposing vectors |
 
-Before any shared rollout, add identity and document access controls, TLS,
-per-user quotas, audit retention, managed secrets and a tested backup procedure.
-The current host allowlist and origin checks are scoped to the local preview.
+```bash
+curl -N http://127.0.0.1:8000/api/chat/stream \
+  -H 'Content-Type: application/json' \
+  -d '{"question":"Which VPN client should I install?"}'
+```
 
-## Step 10.1 — Persistent local credentials and vendor fallback
+Questions are limited to 2,000 characters. Each turn is processed independently. Recent chats live in the current browser tab until refresh or close. Gemini receives questions and selected passages, plus extracted document text during live indexing. Only use data you are authorized to send.
 
-With Docker Desktop running, stop any attached Step 10 session with Control-C and
-run `./step10.1.command` in this folder. The hidden prompts take just the two key
-values. Press Return to retain a previously saved key. The setup writes
-GEMINI_API_KEY, TAVILY_API_KEY and ENABLE_WEB=true to a local plaintext .env
-with mode 0600. Other settings are preserved. Git and Docker build exclusions
-cover .env. Keep secrets out of chat, screenshots, logs and shared folders.
-The Docker daemon and users with Docker access can inspect runtime environment
-variables. Use managed secrets when moving to a shared host.
+## Code map
 
-Setup recreates the local Docker preview in the background, preserving the named
-volume, waits for readiness, then sends one fictional Teams question to the
-streaming endpoint. This can use provider quota. A successful check confirms
-a web response with HTTPS citations on the expected vendor domain. It does
-not fetch cited pages or independently verify every claim. The script reports
-when the agent skips search, the provider fails or the evidence is insufficient.
-Run `.venv/bin/python check_web.py` to repeat the live check without re-entering
-keys. Use `docker compose stop` and `docker compose up -d` for later restarts.
-If changing keys, rerun setup. Shell environment variables can override .env
-during normal launches. To disable searches set ENABLE_WEB=false in .env
-and recreate the service with `docker compose up -d --force-recreate`.
-
-The Step 9 local launcher also reads .env on restart. The Docker preview uses
-only its isolated sample collection. Only fixed public vendor search terms go
-to Tavily. The question and evidence still go to Gemini. Never use private data
-in this demo.
-
-## Step 11 — Public portfolio demo on Render
-
-The private repository contains two fictional IT guides and eight corresponding
-Gemini vectors. Cloud startup recreates the read-only sample collection in local
-Qdrant from data/demo_index.json. No laptop database, CV or cloud database
-credentials are needed. After changing the sample guides run
-`.venv/bin/python build_demo_index.py` locally and review the updated snapshot.
-Only the two named Markdown files should contain fictional text.
-
-Connect this private repository to Render as a Blueprint using render.yaml.
-Choose the free plan and set GEMINI_API_KEY and TAVILY_API_KEY in Render's
-secret fields. Use separate demo credentials with provider quota limits.
-The public demo sends questions and passages to Gemini. Tavily sees fixed vendor
-search terms when eligible. Never paste a key in a GitHub file or issue.
-The service uses the assigned onrender.com host and PORT. GitHub Actions runs
-the test suite and a Docker build before automatic updates from main.
-
-Check /api/ready and /api/health over HTTPS. Expect eight records, no uploads
-and no document browser. Test the minimum password length and a public Teams
-microphone question. Review citations. Free instances can sleep and lose local
-files. The sample corpus survives through its versioned snapshot, while SQLite
-audit history and in-process counters reset with instance replacement.
-The demo has a shared six-question minute limit and 60 questions per rolling
-day per process. These limits do not cap billing. This unauthenticated service
-is for fictional portfolio data only. Use managed persistence, identity controls
-and external traffic limits before deploying any real enterprise collection.
+| Area | Start here |
+| --- | --- |
+| HTTP service and UI | [Application](app/main.py) · [Routes](app/api/routes.py) · [Browser client](static/js/app.js) |
+| Agent and retrieval | [Graph](app/rag/workflow.py) · [Prompts](app/rag/prompts.py) · [Answer validation](app/rag/basic.py) · [Vendor search](app/rag/web.py) |
+| Indexing | [Parsers](app/services/ingestion.py) · [Embeddings](app/rag/vectorstore.py) · [Qdrant](app/rag/qdrant_store.py) |
+| Observability | [Audit events](app/services/audit.py) · [Timers and cache](app/services/performance.py) · [Report](audit_report.py) |
+| Delivery | [Tests](tests/) · [Dockerfile](Dockerfile) · [Compose](compose.yaml) · [Cloud startup](container_start.py) |
