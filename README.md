@@ -1,7 +1,7 @@
 # Enterprise IT Copilot
 
 [![Copilot checks](https://github.com/Abhishek-Rathor-max/enterprise-it-copilot/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Abhishek-Rathor-max/enterprise-it-copilot/actions/workflows/ci.yml)
-[**Open the live demo ↗**](https://enterprise-it-copilot-y0zn.onrender.com/) · [Architecture](#architecture) · [Quick start](#quick-start) · [Build history](#build-history) · [Evaluation](#evaluation) · [Deployment](#deployment)
+[**Open the live demo ↗**](https://enterprise-it-copilot-y0zn.onrender.com/) · [Agentic RAG workflow](#agentic-rag-workflow) · [Architecture](#architecture) · [Quick start](#quick-start) · [Build history](#build-history) · [Evaluation](#evaluation) · [Deployment](#deployment)
 
 An IT support assistant for **NovaRetail**, a fictional company. It searches the company handbook first, checks whether the evidence answers the question, and cites the sections it uses. When information is missing, a LangGraph workflow decides whether to retry retrieval, consult an approved vendor or refer the employee to IT.
 
@@ -19,6 +19,14 @@ Open **Decision trace** below a reply to see the route, retrieved sections, simi
 
 > **Public demo** — Use fictional questions only. The demo runs on Render’s free plan and may take a minute to wake up. Its two sample documents are read-only. Anyone can upload fictional IT documents without signing in. Gemini processes the text. Uploads stay in an isolated browser session for 30 minutes after the last successful upload, or until the service restarts. Tabs in the same browser profile share the session.
 
+## Agentic RAG workflow
+
+The agent searches the handbook and any documents in the visitor’s session first. It checks **relevance, sufficiency and consistency** before answering. If the evidence falls short, it can search an approved vendor site or rewrite the query and try Qdrant again.
+
+![A user query goes to the router. IT questions go to Qdrant and an evidence grader. Weak evidence can trigger Tavily or a rewrite. The agent validates citations before answering and falls back when it cannot support an answer.](docs/agent.svg)
+
+**Limits per question** · Up to two Qdrant searches, one Tavily search and one rewrite. Only eligible public IT questions can reach Tavily. If the evidence is still insufficient or citation validation fails, the agent refers the user to the IT Service Desk.
+
 ## Architecture
 
 FastAPI serves the browser interface and runs a default agent plus a separate agent for each temporary upload workspace. LangGraph controls the order of operations. Gemini handles language decisions and embeddings, while the application enforces retry limits, source selection and citation checks.
@@ -27,11 +35,7 @@ FastAPI serves the browser interface and runs a default agent plus a separate ag
 
 ### How the agent decides
 
-The [workflow](app/rag/workflow.py) runs the same evidence check after every retrieval. Both private and public IT questions start in Qdrant. A greeting can finish immediately, and unrelated requests receive an IT scope reminder.
-
-![IT questions go through retrieval and grading. Weak evidence can trigger vendor search or one rewrite. Only validated answers are returned with citations.](docs/agent.svg)
-
-**The retry returns to retrieval.** It does not re-index documents or change the original question. There is at most one reformulation and one vendor search per request. An empty or unchanged rewrite stops the loop. A provider error follows a separate error path so a connection failure is never presented as a missing company policy.
+The [LangGraph workflow](app/rag/workflow.py) grades each set of retrieved passages against the original question. A rewrite changes only the search query. An empty or unchanged rewrite stops the loop. Provider errors are reported separately from missing evidence.
 
 #### Why a high similarity score can still produce no answer
 
