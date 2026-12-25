@@ -49,6 +49,7 @@ $("close").onclick = () => panel.close();
 panel.onclick = e => { if (e.target === panel && !uploading) panel.close(); };
 panel.oncancel = e => { if (uploading) e.preventDefault(); };
 
+const sessionNote = "Anyone can upload fictional IT documents. Gemini processes the text. Files are available in this browser for 30 minutes after your last upload or until the server restarts.";
 async function api(path, options = {}) {
   let response;
   try {response = await fetch("/api/" + path, {cache:"no-store", ...options});}
@@ -76,7 +77,7 @@ function help() {
   modal("Help & privacy");
   content.append(el("p","Ask one complete IT question at a time. Each question is answered independently. Recent chats are kept in this tab until you reload or close it."),
     el("p","Gemini receives your questions, retrieved passages and uploaded text. Only use fictional examples. Never include passwords or verification codes."),
-    el("p",health?.documents_enabled === false ? "Document management is disabled in this deployment." : "Uploaded documents stay in the shared local knowledge base after a chat ends."),
+    el("p",health?.temporary_uploads ? sessionNote : health?.documents_enabled === false ? "Document management is disabled in this deployment." : "Uploaded documents stay in the shared local knowledge base after a chat ends."),
     el("p",health ? health.records + " indexed sections · Vendor web search " + (health.web_enabled ? "enabled" : "disabled") : "Server unavailable."));
   if (health && !health.gemini_configured) content.append(el("p","Restart the launcher and enter your Gemini API key in Terminal to enable IT answers and uploads."));
   content.append(button("Refresh status","RefreshCw",async () => {await refresh();help();},"primary"));
@@ -121,19 +122,21 @@ function upload() {
     content.append(el("p", !health?.gemini_configured ? "Start the local server with your Gemini API key to enable uploads." : "Uploads are available only in local development."));
     return;
   }
+  const temporary = health.temporary_uploads;
+  const limit = temporary ? 2 : 10;
   let file;
   const picker = el("input");
   picker.type = "file"; picker.accept = ".md,.txt,.docx,.pdf"; picker.hidden = true;
   const drop = button("","FileUp",() => picker.click(),"drop");
   const label = el("span","Choose a file or drop it here");
-  drop.append(label, el("small","PDF, DOCX, TXT or MD · Up to 10 MiB"));
+  drop.append(label, el("small", "PDF, DOCX, TXT or MD · Up to " + limit + " MiB" + (temporary ? " · 12 chunks" : "")));
   const message = el("p","","error");
   function select(next) {
     if (!next || uploading) return;
     file = next;
     label.textContent = file.name;
     message.textContent = !/\.(pdf|docx|txt|md)$/i.test(file.name) ? "Unsupported file type." :
-      !file.size ? "This file is empty." : file.size > 10485760 ? "Choose a file under 10 MiB." : "";
+      !file.size ? "This file is empty." : file.size > limit * 1048576 ? "Choose a file up to " + limit + " MiB." : "";
     submit.disabled = Boolean(message.textContent);
   }
   picker.onchange = () => select(picker.files[0]);
@@ -159,7 +162,7 @@ function upload() {
     }
   },"primary");
   submit.disabled = true;
-  content.append(picker,drop,el("p","Use fictional data only. Gemini processes the text and the document becomes searchable in this workspace."),message,submit);
+  content.append(picker,drop,el("p",temporary ? sessionNote : "Use fictional data only. Gemini processes the text and the document becomes searchable in this workspace."),message,submit);
 }
 $("upload").onclick = $("attach").onclick = upload;
 function renderRecent() {

@@ -1,4 +1,4 @@
-"""One Qdrant client and compiled graph per API process."""
+"""Default knowledge base and isolated temporary demo workspaces."""
 import os
 import re
 from contextlib import asynccontextmanager, closing
@@ -15,6 +15,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from app.api.limits import PreviewLimits
 from app.api.routes import router
 from app.services.performance import AnswerCache
+from app.services.sessions import Sessions
 from app.services.audit import Audit, AuditMiddleware
 from app.rag.basic import GeminiGenerator, retrieve
 from app.rag.qdrant_store import connect, ensure_collection
@@ -61,10 +62,15 @@ def create_app(settings=None, client_factory=None):
             if state.web and not token:
                 raise ValueError("ENABLE_WEB requires TAVILY_API_KEY.")
 
-            def lookup(question):
-                return retrieve(db, state.name, question, state.encoder, db_lock=state.lock)
+            def make_agent(index, lock):
+                def lookup(question):
+                    return retrieve(index, state.name, question, state.encoder, db_lock=lock)
+                return build_agent(llm, lookup, partial(search, token) if state.web else None)
 
-            state.agent = build_agent(llm, lookup, partial(search, token) if state.web else None)
+            state.agent = make_agent(db, state.lock)
+            if host and (remote != "local" or state.name != "novaretail_docker_sample"):
+                raise ValueError("Public uploads require the dedicated sample collection.")
+            state.sessions = Sessions(state, make_agent) if host else None
             path = env.get("AUDIT_DB_PATH", ":memory:" if client_factory else "data/runtime/audit.db")
             with closing(Audit(path if path == ":memory:" else ROOT / path)) as state.audit:
                 yield

@@ -79,6 +79,17 @@ class IngestionTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Unsupported"):
                 load_sections(unsupported)
 
+    def check_public_parser(self, path):
+        from app.services.upload import upload_document
+        from unittest.mock import patch, Mock
+        db = Mock()
+        db.scroll.return_value = ([], None)
+        with (path.open("rb") as file,
+              patch("app.services.upload.prepare_records", return_value=[]) as prepare,
+              patch("app.services.upload.save_verified", return_value=1)):
+            upload_document(db, "test", Mock(), path.name, file, temporary=True)
+            self.assertTrue(prepare.call_args.args[0][0].text)
+
     def test_docx_headings_and_tables(self):
         from docx import Document
 
@@ -91,6 +102,7 @@ class IngestionTests(unittest.TestCase):
             table.cell(0, 0).text = "Status"
             table.cell(0, 1).text = "Ready"
             document.save(path)
+            self.check_public_parser(path)
             sections = load_sections(path)
             self.assertEqual(sections[0].heading, "VPN Setup")
             self.assertIn("Status | Ready", sections[0].text)
@@ -118,6 +130,7 @@ class IngestionTests(unittest.TestCase):
             page[NameObject("/Contents")] = writer._add_object(stream)
             with path.open("wb") as output:
                 writer.write(output)
+            self.check_public_parser(path)
             chunks = ingest_document(path)
             self.assertEqual(chunks[0].metadata["page"], 1)
             self.assertIn("VPN setup instructions", chunks[0].text)

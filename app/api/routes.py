@@ -1,14 +1,15 @@
-"""Step 5 chat and password-free local document ingestion."""
+"""Step 5 chat and password-free document ingestion."""
 from time import monotonic
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, HTTPException, Request, UploadFile
+from fastapi import APIRouter, HTTPException, Request, Response, UploadFile
 from pydantic import BaseModel, ConfigDict, StringConstraints
 
 from app.rag.connection import KeyRejected
 from app.rag.workflow import is_greeting
 from app.services.audit import record_reply
 from app.services.performance import measure
+from app.services.sessions import COOKIE, TTL
 from app.services.upload import UploadError, upload_document
 
 router = APIRouter()
@@ -24,6 +25,13 @@ def local_upload(request):
     origin = request.headers.get("origin")
     return (origin is None or origin == f"{request.url.scheme}://{request.headers['host']}") and (
         request.headers.get("sec-fetch-site") in (None, "same-origin", "none"))
+
+
+def workspace(request):
+    base = request.app.state
+    if base.sessions:
+        return base.sessions.get(request.cookies.get(COOKIE)) or base
+    return base
 
 
 class Question(BaseModel):
@@ -47,15 +55,18 @@ class Reply(BaseModel):
 @router.get("/health")
 def health(request: Request):
     """Check storage and configuration without spending model quota."""
-    state = request.app.state
+    state = workspace(request)
+    enabled = bool(request.app.state.sessions) or local_upload(request)
+    base = request.app.state
     try:
         with state.lock:
             count = state.db.count(collection_name=state.name, exact=True).count
     except Exception:
         raise HTTPException(503, "Knowledge base unavailable.") from None
-    return {"status": "ok" if state.encoder and count else "degraded",
-            "records": count, "gemini_configured": bool(state.encoder),
-            "web_enabled": state.web, "documents_enabled": local_upload(request), "uploads_enabled": bool(local_upload(request) and state.encoder)}
+    return {"status": "ok" if base.encoder and count else "degraded",
+            "records": count, "gemini_configured": bool(base.encoder),
+            "web_enabled": base.web, "documents_enabled": enabled,
+            "temporary_uploads": bool(base.sessions), "uploads_enabled": bool(enabled and base.encoder)}
 
 
 @router.get("/ready")
@@ -97,7 +108,7 @@ def chat(body: Question, request: Request):
     if cached:
         return cached
     try:
-        output = state.agent.invoke({"question": body.question}, {"recursion_limit": 16})
+        output = workspace(request).agent.invoke({"question": body.question}, {"recursion_limit": 16})
     except KeyRejected:
         raise HTTPException(503, "Gemini authentication failed. Check server configuration.") from None
     except RuntimeError:
@@ -106,16 +117,23 @@ def chat(body: Question, request: Request):
 
 
 @router.post("/ingest", status_code=201)
-def ingest(request: Request, file: UploadFile):
-    """Upload a new fictional document locally. Its text is sent to Gemini."""
+def ingest(request: Request, file: UploadFile, response: Response):
+    """Upload a fictional IT document. Its text is sent to Gemini."""
     state = request.app.state
-    if not local_upload(request):
+    if not request.app.state.sessions and not local_upload(request):
         raise HTTPException(403, "Uploads are limited to the local development app.")
     if not state.encoder:
         raise HTTPException(503, "Gemini is not configured.")
     try:
-        result = upload_document(state.db, state.name, state.encoder, file.filename or "", file.file, state.lock,
-                                 on_write=state.cache.invalidate)
+        if state.sessions:
+            with state.sessions.writing(request.cookies.get(COOKIE)) as (key, item):
+                result = upload_document(item.db, item.name, state.encoder, file.filename or "",
+                                         file.file, item.lock, temporary=True)
+            response.set_cookie(COOKIE, key, secure=True, httponly=True, samesite="strict", max_age=TTL)
+            response.headers["Cache-Control"] = "private, no-store"
+        else:
+            result = upload_document(state.db, state.name, state.encoder, file.filename or "", file.file,
+                                     state.lock, on_write=state.cache.invalidate)
         request.state.stats["chunks"] = result["chunks_indexed"]
         return result
     except UploadError as exc:
@@ -125,11 +143,12 @@ def ingest(request: Request, file: UploadFile):
 
 
 @router.get("/documents")
-def documents(request: Request):
-    """Browse the local demo collection without returning embeddings."""
-    if not local_upload(request):
+def documents(request: Request, response: Response):
+    """Browse the current collection without returning embeddings."""
+    if not request.app.state.sessions and not local_upload(request):
         raise HTTPException(403, "Document browsing is local only.")
-    state = request.app.state
+    response.headers["Cache-Control"] = "private, no-store"
+    state = workspace(request)
     grouped = {}
     offset = None
     with state.lock:
@@ -163,7 +182,7 @@ async def stream_chat(body: Question, request: Request):
             if cached:
                 yield json.dumps({"type": "final", "reply": cached}) + "\n"
                 return
-            async for mode, data in state.agent.astream(
+            async for mode, data in workspace(request).agent.astream(
                 {"question": body.question, "streaming": True}, {"recursion_limit": 16},
                 stream_mode=["custom", "values"]
             ):

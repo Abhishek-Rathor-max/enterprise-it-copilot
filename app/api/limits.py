@@ -1,4 +1,4 @@
-"""Guard the loopback-only, single-process Docker preview."""
+"""Bound requests to the Docker preview and public demo."""
 from collections import deque
 from time import monotonic
 
@@ -9,6 +9,7 @@ from starlette.responses import JSONResponse
 class PreviewLimits:
     def __init__(self, app, public_host=None):
         self.public_host = public_host
+        self.uploads = deque()
         self.daily = deque()
         self.app = app
         self.recent = deque()
@@ -22,9 +23,10 @@ class PreviewLimits:
             await response(scope, receive, send)
 
         path = scope["path"].rstrip("/")
-        if path in ("/api/ingest", "/api/documents"):
+        upload = path == "/api/ingest"
+        if not self.public_host and (upload or path == "/api/documents"):
             return await reject(403, "Document management is disabled in this deployment.")
-        if scope["method"] == "POST" and path in ("/api/chat", "/api/chat/stream"):
+        if scope["method"] == "POST" and (upload or path in ("/api/chat", "/api/chat/stream")):
             headers = Headers(scope=scope)
             origin = headers.get("origin")
             expected = f"https://{self.public_host}" if self.public_host else f"{scope['scheme']}://{headers.get('host')}"
@@ -34,6 +36,16 @@ class PreviewLimits:
             length = headers.get("content-length", "")
             if not length.isdecimal() or "transfer-encoding" in headers:
                 return await reject(411, "A fixed request length is required.")
+            if upload:
+                if len(length) > 7 or int(length) > 2 * 1024**2 + 16384:
+                    return await reject(413, "Choose a file up to 2 MiB.")
+                now = monotonic()
+                while self.uploads and now - self.uploads[0] >= 86400:
+                    self.uploads.popleft()
+                if len(self.uploads) >= 40 or sum(now - t < 60 for t in self.uploads) >= 5:
+                    return await reject(429, "Demo upload limit reached. Try again later.")
+                self.uploads.append(now)
+                return await self.app(scope, receive, send)
             if len(length) > 6 or int(length) > 32768:
                 return await reject(413, "Question payload too large.")
             now = monotonic()

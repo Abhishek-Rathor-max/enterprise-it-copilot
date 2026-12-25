@@ -17,11 +17,11 @@ Open **Decision trace** below a reply to see the route, retrieved sections, simi
 | How many minutes is my account locked after five failed logins? | The policy mentions a temporary lock but gives no duration. The agent should refer the user to IT without guessing a number. |
 | How can someone troubleshoot microphone and audio problems in Microsoft Teams? | If internal evidence is weak, the agent can search Microsoft sources and label the answer as external guidance. |
 
-> **Public demo** — Use fictional questions only. The demo runs on Render’s free plan and may take a minute to wake up. Its two sample documents are read-only. The local development version also supports document uploads.
+> **Public demo** — Use fictional questions only. The demo runs on Render’s free plan and may take a minute to wake up. Its two sample documents are read-only. Anyone can upload fictional IT documents without signing in. Gemini processes the text. Uploads stay in an isolated browser session for 30 minutes after the last successful upload, or until the service restarts. Tabs in the same browser profile share the session.
 
 ## Architecture
 
-FastAPI serves the browser interface and runs one compiled agent per process. LangGraph controls the order of operations. Gemini handles language decisions and embeddings, while the application enforces retry limits, source selection and citation checks.
+FastAPI serves the browser interface and runs a default agent plus a separate agent for each temporary upload workspace. LangGraph controls the order of operations. Gemini handles language decisions and embeddings, while the application enforces retry limits, source selection and citation checks.
 
 ![FastAPI streams chat events, checks the local cache and runs a LangGraph agent with Gemini, Qdrant and Tavily.](docs/architecture.svg)
 
@@ -139,7 +139,7 @@ Open [localhost:8010](http://127.0.0.1:8010/). The first start embeds the fictio
 | A related passage could invite a misleading partial answer | The lockout example exposed the difference between relevance and sufficiency. We removed the partial-answer fallback and required support for every essential detail. |
 | A 45-second reply made the whole pipeline look slow | Stage timers isolated most of the delay to generation. We added per-attempt diagnostics and measured time to the first displayable preview. See the measurements below. |
 | Docker kept requesting credentials and web search stayed off | The launcher prompted before checking saved settings, and Compose forced search off. The launcher now reads runtime configuration and a [live check](check_web.py) verifies the vendor response path. |
-| A public deployment could expose local uploads or lose its index | The image includes only the two fictional guides and their [vector snapshot](data/demo_index.json). The cloud service rebuilds Qdrant on startup and blocks uploads and document browsing. |
+| A public deployment could expose local uploads or lose its index | The image includes only the two fictional guides and their [vector snapshot](data/demo_index.json). The cloud service rebuilds Qdrant on startup and keeps visitor uploads in separate in-memory Qdrant collections. |
 | The first public browser response was interrupted | Retrying returned the correct handbook answer. A separate public API request also succeeded. The original interruption remains unexplained. |
 
 ## Evaluation
@@ -209,19 +209,19 @@ The [audit layer](app/services/audit.py) records outcomes, source types, timing,
 | Capability | Local Python | Docker preview | Public Render demo |
 | --- | --- | --- | --- |
 | Knowledge base | Sample and local uploads | Isolated sample volume | Eight sample vectors restored at startup |
-| Upload and browse | Loopback only | Disabled | Disabled |
+| Upload and browse | Loopback only | Disabled | Anonymous browser sessions |
 | Exact response cache | Enabled | Disabled | Disabled |
 | Audit history | Local SQLite | Named volume | Ephemeral SQLite |
 | Chat rate limits | Development only | 20 per minute | 6 per minute and 60 per rolling day |
 
-The limits are shared per process and reset on restart. They cannot enforce a billing cap. The public demo has no employee authentication. Real company data would require identity checks, document permissions, durable audit storage and provider spending controls.
+Render allows 5 upload attempts per minute and 40 per rolling day, with 32 simultaneous workspaces. The limits are shared per process and reset on restart. They cannot enforce a billing cap. The public demo has no employee authentication. Real company data would require identity checks, document permissions, durable audit storage and provider spending controls.
 
 <details>
 <summary><strong>Deploy a fork on Render</strong></summary>
 
 1. Connect your fork as a Blueprint using [render.yaml](render.yaml). Keep the free plan and `main` branch.
 2. Supply `GEMINI_API_KEY` and `TAVILY_API_KEY` through Render’s secret fields. Use separate demo credentials and configure provider limits.
-3. Check `/api/ready` and `/api/health`. Expect eight records with uploads disabled. Readiness checks configuration and storage. Send a test question to verify model access.
+3. Check `/api/ready` and `/api/health`. Expect eight records in a fresh session with uploads enabled. Readiness checks configuration and storage. Send a test question to verify model access.
 4. If the fictional guides change, run `python build_demo_index.py` locally and review the snapshot before committing it. The current generator expects exactly eight sections. Cloud startup checks model identity, section names and content hashes against the packaged documents.
 
 </details>
@@ -234,8 +234,8 @@ The limits are shared per process and reset on restart. They cannot enforce a bi
 | `GET /api/ready` | Return 503 if the key or indexed content is missing |
 | `POST /api/chat` | Return one JSON reply with answer, source type, citations and trace |
 | `POST /api/chat/stream` | Stream newline-delimited JSON events for status, preview, final answer or error |
-| `POST /api/ingest` | Add a local Markdown, TXT, PDF or DOCX file up to 10 MiB and 50 chunks |
-| `GET /api/documents` | Browse local indexed sections without exposing vectors |
+| `POST /api/ingest` | Add Markdown, TXT, PDF or DOCX. Local Python allows 10 MiB and 50 chunks. Render allows 2 MiB and 12 chunks per file |
+| `GET /api/documents` | Browse sample and session sections without exposing vectors |
 
 ```bash
 curl -N http://127.0.0.1:8000/api/chat/stream \
