@@ -4,9 +4,9 @@ from urllib.parse import urlsplit
 
 import httpx
 
-from app.rag.web import public_topic, trusted_url
+from app.rag.web import trusted_url
 
-QUESTION = "How can someone troubleshoot microphone and audio problems in Microsoft Teams?"
+QUESTION = "How do I enable live captions in Microsoft Teams?"
 
 
 def verify(client):
@@ -35,7 +35,7 @@ def verify(client):
                 raise RuntimeError("The agent skipped web search. No web citation verified.")
             if reply["source_used"] != "web" or not reply["citations"]:
                 raise RuntimeError("Search ran but no supported web answer was produced.")
-            domain = public_topic(QUESTION)[1]
+            domain = "microsoft.com"
             if not all(trusted_url(c["source"], domain) for c in reply["citations"]):
                 raise RuntimeError("Unexpected citation domain.")
             print("Web answer received. Verified HTTPS citation hosts:",

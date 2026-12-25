@@ -37,7 +37,7 @@ class PerformanceTests(TestCase):
         def upload(name):
             self.assertEqual(client.post("/api/ingest", files={"file":(name,b"Use MFA.")}).status_code,201)
         upload("VPN.md")
-        llm.side_effect = [{"route":"private"},dict(relevant=True,sufficient=True,consistent=True,
+        llm.side_effect = [{"route":"private","web_terms":[]},dict(relevant=True,sufficient=True,consistent=True,
                            sources=[1],missing=""),{"answer":"Use MFA.","sources":[1]}]*3
         q = {"question":"VPN?"}
         first = client.post("/api/chat",json=q).json()

@@ -4,12 +4,12 @@ from typing import Literal, TypedDict
 
 from langgraph.config import get_stream_writer
 from langgraph.graph import END, START, StateGraph
-from pydantic import BaseModel, ConfigDict, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from app.rag import prompts
 from app.services.performance import measure
 from app.rag.basic import SCHEMA, answer, validate_answer
-from app.rag.web import public_topic
+from app.rag.web import SEARCH_TERMS, public_topic
 
 
 class Decision(BaseModel):
@@ -18,6 +18,9 @@ class Decision(BaseModel):
 
 class Route(Decision):
     route: Literal["greeting", "private", "public", "other"]
+    web_terms: list[str] = Field(json_schema_extra={
+        "items": {"type": "string", "enum": list(SEARCH_TERMS)}, "maxItems": 5,
+    })
 
 
 class Grade(Decision):
@@ -39,6 +42,7 @@ class State(TypedDict, total=False):
     route: str
     retries: int
     web_used: bool
+    topic: tuple[str, str] | None
     hits: list
     origin: str
     missing: str
@@ -65,9 +69,17 @@ def build_agent(llm, lookup, web_search=None):
         q = s["question"].strip()
         if not 1 <= len(q) <= 2000:
             raise ValueError("Please enter a question of 1–2000 characters.")
-        label = "greeting" if is_greeting(q) else decide(Route, prompts.ROUTE, question=q).route
-        return dict(question=q, query=q, route=label, retries=0, web_used=False,
-                    trace=[f"Route → {label}"])
+        decision = Route(route="greeting", web_terms=[]) if is_greeting(q) else decide(Route, prompts.ROUTE, question=q)
+        trace = [f"Route → {decision.route}"]
+        topic = None
+        if decision.route == "public":
+            topic = public_topic(q, decision.web_terms)
+            if not web_search:
+                trace.append("Vendor search disabled")
+            elif not topic:
+                trace.append("Vendor search skipped by router or privacy checks")
+        return dict(question=q, query=q, route=decision.route, retries=0, web_used=False,
+                    topic=topic, trace=trace)
 
     def direct(s):
         text = ("Hello! How can I help with IT today?" if s["route"] == "greeting"
@@ -100,14 +112,13 @@ def build_agent(llm, lookup, web_search=None):
     def next_step(s):
         if s["good"]:
             return "generate"
-        if (s["route"] == "public" and not s["web_used"] and web_search
-                and public_topic(s["question"])):
+        if s["topic"] and not s["web_used"] and web_search:
             return "web"
         return "rewrite" if s["retries"] < 1 else "stop"
 
     def web(s):
         try:
-            hits = web_search(public_topic(s["question"]))
+            hits = web_search(s["topic"])
             message = f"Tavily → {len(hits)} vendor excerpts"
         except RuntimeError:
             hits, message = [], "Tavily unavailable"

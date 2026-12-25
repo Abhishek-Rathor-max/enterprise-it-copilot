@@ -32,7 +32,7 @@ class StreamTests(test_api.TestCase):
                 "content":{"parts":[{"text":json.dumps(obj)}]}}]}).encode())
         with patch("app.rag.vectorstore.GeminiEncoder.embed",return_value=[1.0]*768), patch(
             "app.rag.basic.gemini_open", side_effect=[
-                decision({"route":"private"}),
+                decision({"route":"private","web_terms":[]}),
                 decision(dict(relevant=True,sufficient=True,consistent=True,sources=[1],missing="")),
                 BytesIO(frames)]) as opener:
             self.assertEqual(client.post("/api/ingest",files={"file":("vpn.md",b"# VPN\nUse MFA.")}).status_code,201)

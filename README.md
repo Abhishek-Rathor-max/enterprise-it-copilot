@@ -51,7 +51,7 @@ The handbook gives the failed-attempt threshold but omits the requested number o
 #### Web fallback and citation checks
 
 - **Privacy gate.** [Vendor search](app/rag/web.py) requires a public route, weak internal evidence, an enabled search provider and one recognized product. Private markers such as account details, email addresses and company policy terms block the search.
-- **Restricted queries.** Tavily receives predefined search terms for Microsoft Teams, Microsoft 365, Outlook, Google Meet or Zoom. Supported topics cover service status and connection or audio/video issues. The raw employee question is never forwarded to Tavily.
+- **Restricted queries.** Gemini selects up to five approved phrases in the original routing call. Python checks the original question for privacy markers and a single recognized product (Microsoft Teams, Microsoft 365, Outlook, Google Meet or Zoom). Only the canonical product and validated phrases go to Tavily. For example, “How do I see spoken words on screen in Teams?” can become `Microsoft Teams enable live captions`. Unsupported terms or an empty list skip search. A rewrite cannot override that decision.
 - **Evidence checks.** The agent grades vendor excerpts separately. The server accepts HTTPS links on the selected vendor domain or its subdomains, then maps model-selected IDs back to retrieved records. This checks source identity. It cannot guarantee that a page is current or every claim is correct.
 - **Streaming.** The UI shows progress as stages run. A draft can appear once the evidence passes and the partial response contains valid source IDs. Only a complete response is finalized. An interrupted stream clears the draft and offers a retry.
 

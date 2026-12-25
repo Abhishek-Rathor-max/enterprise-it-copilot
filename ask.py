@@ -25,7 +25,7 @@ def main():
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--retrieve-only", action="store_true")
     modes.add_argument("--agent", action="store_true")
-    parser.add_argument("--web", action="store_true", help="Enable fixed vendor searches with Tavily")
+    parser.add_argument("--web", action="store_true", help="Enable restricted vendor searches with Tavily")
     parser.add_argument("--server", action="store_true")
     parser.add_argument("--top-k", type=int, choices=range(1, 11), default=3)
     args = parser.parse_args()

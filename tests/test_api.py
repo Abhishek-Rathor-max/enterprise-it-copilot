@@ -70,7 +70,7 @@ class ApiTests(TestCase):
         self.assertEqual(client.post("/api/ingest", **kwargs).status_code,409)
         self.assertEqual(embed.call_count,1)
         self.assertEqual(client.get("/api/health").json()["records"],1)
-        llm.side_effect = [{"route":"private"},dict(relevant=True,sufficient=True,consistent=True,
+        llm.side_effect = [{"route":"private","web_terms":[]},dict(relevant=True,sufficient=True,consistent=True,
                            sources=[1],missing=""),{"answer":"Use the identity portal.","sources":[1]}]
         reply = client.post("/api/chat",json={"question":"How do I reset my password?"}).json()
         self.assertEqual(reply["citations"][0]["source"], "sample.md")

@@ -8,6 +8,7 @@ from app.rag.web import search, public_topic
 from app.rag.workflow import build_agent
 
 LOCK = "How long will my account be locked?"
+STATUS = ["current service status", "outage guidance"]
 PUBLIC = "What is the latest Microsoft Teams outage guidance?"
 HIT = dict(text="The account may be temporarily locked.", score=.99, section="Passwords",
            source="handbook.md", chunk_id="pass-1")
@@ -24,7 +25,7 @@ class AgentTests(TestCase):
         self.web = Mock(return_value=[dict(HIT, source="https://support.microsoft.com/help")])
 
     def run_case(self, question, route, *outputs):
-        self.llm.structured.side_effect = [{"route": route}, *outputs]
+        self.llm.structured.side_effect = [{"route": route, "web_terms": STATUS if route == "public" else []}, *outputs]
         return build_agent(self.llm, self.kb, self.web).invoke({"question": question})
 
     def test_greeting_skips_retrieval(self):
@@ -68,7 +69,7 @@ class AgentTests(TestCase):
 
     def test_web_citation_and_warning(self):
         state = self.run_case(PUBLIC, "public", WEAK, GOOD, REPLY)
-        self.web.assert_called_once_with(public_topic(PUBLIC))
+        self.web.assert_called_once_with(public_topic(PUBLIC, STATUS))
         result = state["result"]
         self.assertEqual(result["source_used"], "web")
         self.assertIn("External vendor", result["answer"])
@@ -90,7 +91,47 @@ class AgentTests(TestCase):
         send.return_value = BytesIO(json.dumps({"results":[
             {"url":"https://microsoft.com.fake.example","content":"Wrong"},
             {"url":"https://support.microsoft.com/example","content":"Guidance"}]}).encode())
-        hits = search("test", public_topic(PUBLIC + " ABC123"))
+        hits = search("test", public_topic(PUBLIC + " ABC123", STATUS))
         self.assertEqual(len(hits), 1)
         self.assertNotIn(b"ABC123", send.call_args.args[0].data)
-        self.assertIsNone(public_topic("Microsoft Teams outage for abc@example.com"))
+        self.assertIsNone(public_topic("Microsoft Teams outage for abc@example.com", STATUS))
+
+    def test_public_intent_without_literal_keywords(self):
+        cases = [
+            ("How do I enable live captions in Microsoft Teams?", ["enable", "live captions"], "Microsoft Teams"),
+            ("Show spoken words on screen in Teams", ["enable", "live captions"], "Microsoft Teams"),
+            ("How do I send mail later in Outlook?", ["schedule", "email"], "Microsoft Outlook"),
+            ("Split participants into groups in Zoom", ["create", "breakout rooms"], "Zoom"),
+        ]
+        for question, terms, name in cases:
+            with self.subTest(question=question):
+                self.web.reset_mock()
+                self.llm.reset_mock()
+                self.llm.structured.side_effect = [
+                    {"route": "public", "web_terms": terms}, WEAK, GOOD, REPLY]
+                state = build_agent(self.llm, self.kb, self.web).invoke({"question": question})
+                self.web.assert_called_once_with((" ".join([name, *terms]),
+                                                  "zoom.us" if name == "Zoom" else "microsoft.com"))
+                self.assertEqual(state["result"]["source_used"], "web")
+                self.assertEqual([c.args[0] for c in self.llm.structured.call_args_list],
+                                 [prompts.ROUTE, prompts.GRADE, prompts.GRADE, prompts.WEB_ANSWER])
+
+    def test_rewrite_cannot_enable_blocked_search(self):
+        for route, question, terms in [
+            ("public", "Teams captions", []),
+            ("public", "Teams captions", ["live captions", "Alice"]),
+            ("public", "Teams captions", ["audio"] * 6),
+            ("public", "Teams captions for our tenant", ["live captions"]),
+            ("public", "Teams captions user@example.com", ["live captions"]),
+            ("public", "Teams captions on 192.168.1.1", ["live captions"]),
+            ("public", "Teams and Zoom captions", ["live captions"]),
+            ("public", "Unknown app captions", ["live captions"]),
+            ("private", "Teams captions", ["live captions"]),
+        ]:
+            with self.subTest(question=question, terms=terms):
+                self.llm.structured.side_effect = [
+                    {"route": route, "web_terms": terms}, WEAK,
+                    {"query": "Microsoft Teams audio instructions"}, WEAK]
+                state = build_agent(self.llm, self.kb, self.web).invoke({"question": question})
+                self.assertEqual(state["result"]["source_used"], "insufficient")
+                self.web.assert_not_called()
